@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Ward Nurse Workload Tracker — Prototype v2</title>
+  <style>
+    :root{--bg:#f5f7fb;--card:#ffffff;--muted:#6b7280;--accent:#0ea5a4;--accent-2:#06b6d4;--danger:#ef4444;--success:#10b981}
+    *{box-sizing:border-box;font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial}
+    body{margin:0;background:linear-gradient(180deg,var(--bg),#eef2f7);padding:14px;color:#0f172a}
+    .app{max-width:1100px;margin:0 auto}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+    header h1{font-size:18px;margin:0}
+    .switch{display:flex;gap:8px}
+    .btn{background:var(--card);border:1px solid #e6eef3;padding:8px 12px;border-radius:10px;cursor:pointer;font-weight:600}
+    .btn.primary{background:var(--accent);color:white;border:0}
+    .layout{display:grid;grid-template-columns:320px 1fr;gap:14px}
+    .card{background:var(--card);padding:14px;border-radius:12px;box-shadow:0 6px 18px rgba(15,23,42,0.06)}
+    .nurse-list{display:flex;flex-direction:column;gap:10px}
+    .nurse-row{display:flex;align-items:center;justify-content:space-between;padding:10px;border-radius:10px;border:1px solid #eef3f6}
+    .avatar{width:42px;height:42px;border-radius:10px;background:linear-gradient(180deg,#e6f7f6,#cffaf6);display:flex;align-items:center;justify-content:center;font-weight:700}
+    .bar{height:12px;width:160px;background:#e6eef3;border-radius:8px;overflow:hidden}
+    .chart{height:180px;display:flex;gap:12px;align-items:end;padding:10px}
+    .tasks-table{width:100%;border-collapse:collapse;margin-top:12px}
+    .tasks-table th, .tasks-table td{padding:10px;text-align:left;border-bottom:1px solid #f1f5f9}
+    .tabs{display:flex;gap:6px;margin-bottom:10px}
+    .tab{padding:6px 10px;border-radius:8px;border:1px solid #e6eef3;background:transparent;cursor:pointer}
+    .tab.active{background:var(--accent);color:white;border:0}
+    .task-card{display:flex;justify-content:space-between;align-items:center;padding:10px;border-radius:10px;border:1px solid #eef3f6;margin-bottom:8px}
+    .tag{padding:4px 8px;border-radius:999px;font-size:12px}
+    .tag.urgent{background:rgba(239,68,68,0.12);color:var(--danger)}
+    .tag.normal{background:rgba(16,185,129,0.08);color:var(--success)}
+    .modal-back{position:fixed;inset:0;background:rgba(2,6,23,0.45);display:none;align-items:center;justify-content:center;z-index:40}
+    .modal{background:var(--card);padding:18px;border-radius:12px;min-width:320px;max-width:480px}
+    label{display:block;font-size:13px;color:var(--muted);margin-top:8px}
+    input,select,textarea{width:100%;padding:8px;border-radius:8px;border:1px solid #e6eef3;margin-top:6px}
+    footer{margin-top:14px;text-align:center;color:var(--muted);font-size:13px}
+    .log-list{max-height:180px;overflow:auto;padding:8px;display:flex;flex-direction:column;gap:8px}
+    .log-item{font-size:13px;color:var(--muted);border-left:3px solid #e6eef3;padding-left:8px}
+    @media (max-width:880px){.layout{grid-template-columns:1fr}.nurse-row{flex-direction:column;align-items:flex-start;gap:6px}header{flex-direction:column;align-items:flex-start;gap:8px}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>Ward Nurse Workload Tracker — Prototype v2</h1>
+        <div style="color:#6b7280;font-size:13px">Added: export (CSV/PDF), audit logs, mobile-friendly UI</div>
+      </div>
+      <div class="switch">
+        <button class="btn" id="btnSupervisor">Supervisor View</button>
+        <button class="btn" id="btnNurse">Nurse View</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="card" id="leftPanel">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+          <strong>Nurses</strong>
+          <div style="display:flex;gap:8px">
+            <button class="btn" id="btnAddTask">+ Add Task</button>
+            <button class="btn" id="btnLoadDemo">Load Demo</button>
+          </div>
+        </div>
+        <div class="nurse-list" id="nurseList"></div>
+
+        <hr style="margin:12px 0;border:none;border-top:1px solid #f1f5f9">
+        <div>
+          <strong>Quick Actions</strong>
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+            <button class="btn" id="btnExportPDF">Export PDF</button>
+            <button class="btn" id="btnExportCSV">Export CSV</button>
+            <button class="btn" id="btnShowHistory">View Full History</button>
+          </div>
+        </div>
+
+        <hr style="margin:12px 0;border:none;border-top:1px solid #f1f5f9">
+        <div>
+          <strong>Recent Activity</strong>
+          <div class="log-list" id="logList"></div>
+        </div>
+      </aside>
+
+      <main>
+        <div class="card" id="supervisorArea">
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <div>
+              <strong>Workload Overview</strong>
+              <div style="color:#6b7280;font-size:13px">At-a-glance tasks per nurse</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <label style="font-size:13px;color:#6b7280">Show</label>
+              <select id="showRange"><option value="today">Today</option><option value="week">This Week</option></select>
+            </div>
+          </div>
+
+          <div style="margin-top:12px">
+            <div id="workloadRows"></div>
+          </div>
+
+          <div style="margin-top:12px">
+            <div class="chart" id="chartArea"></div>
+          </div>
+
+          <div style="margin-top:14px">
+            <strong>All Tasks</strong>
+            <table class="tasks-table" id="tasksTable">
+              <thead><tr><th>Task</th><th>Assigned To</th><th>Priority</th><th>Deadline</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" id="nurseArea" style="display:none;margin-top:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <strong id="nurseWelcome">Welcome, Nurse</strong>
+              <div style="color:#6b7280;font-size:13px">Your assigned tasks</div>
+            </div>
+            <div>
+              <select id="selectNurseForView"></select>
+            </div>
+          </div>
+
+          <div style="margin-top:12px">
+            <div class="tabs">
+              <button class="tab active" data-tab="pending">Pending</button>
+              <button class="tab" data-tab="inprogress">In-Progress</button>
+              <button class="tab" data-tab="completed">Completed</button>
+            </div>
+
+            <div id="nurseTaskList"></div>
+          </div>
+        </div>
+
+        <div class="card" id="historyArea" style="display:none;margin-top:12px">
+          <strong>Task History / Audit Log</strong>
+          <div style="color:#6b7280;font-size:13px;margin-top:6px">Track changes: assignments, status updates, reassignments</div>
+          <div class="log-list" id="fullLog"></div>
+        </div>
+
+      </main>
+    </div>
+
+    <div class="modal-back" id="modalBack">
+      <div class="modal" role="dialog" aria-modal="true">
+        <h3 id="modalTitle">Add Task</h3>
+        <label>Task Name</label>
+        <input id="taskName" placeholder="e.g., Medication Round">
+        <label>Assign to</label>
+        <select id="assignTo"></select>
+        <label>Priority</label>
+        <select id="priority"><option value="normal">Normal</option><option value="urgent">Urgent</option></select>
+        <label>Deadline (time)</label>
+        <input id="deadline" type="time">
+        <label>Notes</label>
+        <textarea id="notes" rows="3"></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+          <button class="btn" id="cancelModal">Cancel</button>
+          <button class="btn primary" id="saveTask">Save Task</button>
+        </div>
+      </div>
+    </div>
+
+    <footer>Prototype v2 — Save this HTML as a file and open in your browser. Data is stored locally (localStorage). PDF export uses browser print-to-PDF.</footer>
+  </div>
+
+<script>
+// Lightweight prototype v2: exports, audit logs/history, responsive UI
+const STORAGE_KEY = 'ward_workload_v2'
+let state = { nurses: [], tasks: [], logs: [] }
+const uid = ()=>Math.random().toString(36).slice(2,9)
+const nowISO = ()=> new Date().toISOString()
+const todayKey = ()=> new Date().toISOString().slice(0,10)
+
+function logEvent(text){ const entry = {id:uid(),time:nowISO(),text}; state.logs.unshift(entry); saveState(); renderLogs() }
+function saveState(){localStorage.setItem(STORAGE_KEY,JSON.stringify(state))}
+function loadState(){const s=localStorage.getItem(STORAGE_KEY); if(s){state=JSON.parse(s)} else {initDemo(); saveState()}}
+function initDemo(){state.nurses=[{id:'n1',name:'Nurse A'},{id:'n2',name:'Nurse B'},{id:'n3',name:'Nurse C'},{id:'n4',name:'Nurse D'},{id:'n5',name:'Nurse E'}]; state.tasks=[{id:uid(),title:'Medication Round',nurseId:'n1',priority:'urgent',deadline:'11:00',status:'pending',notes:'Rooms 12,14,16',date:todayKey()},{id:uid(),title:'Vital Signs Check',nurseId:'n2',priority:'normal',deadline:'10:30',status:'pending',notes:'All stable',date:todayKey()},{id:uid(),title:'IV Site Check',nurseId:'n1',priority:'normal',deadline:'09:45',status:'inprogress',notes:'Change dressing',date:todayKey()},{id:uid(),title:'Wound Dressing',nurseId:'n3',priority:'normal',deadline:'13:00',status:'pending',notes:'Room 7',date:todayKey()},{id:uid(),title:'Documentation',nurseId:'n4',priority:'normal',deadline:'17:00',status:'pending',notes:'Shift notes',date:todayKey()}]; state.logs=[{id:uid(),time:nowISO(),text:'Demo data loaded.'}] }
+
+function renderNurseList(){const el=document.getElementById('nurseList'); el.innerHTML=''; state.nurses.forEach(n=>{const tasks=state.tasks.filter(t=>t.nurseId===n.id); const count=tasks.length; const urgent=tasks.filter(t=>t.priority==='urgent').length; const row=document.createElement('div'); row.className='nurse-row'; row.innerHTML=`<div style="display:flex;gap:10px;align-items:center"><div class="avatar">${n.name.split(' ').map(s=>s[0]).slice(0,2).join('')}</div><div><div><strong>${n.name}</strong></div><div style="font-size:12px;color:#6b7280">${count} task(s) • ${urgent} urgent</div></div></div><div style="display:flex;flex-direction:column;align-items:flex-end"><div class="bar"><i style="width:${Math.min(100,count*12)}%"></i></div><div style="margin-top:8px"><button class="btn" onclick="openAssignModal('${n.id}')">Assign</button> <button class="btn" onclick="openReassignPrompt('${n.id}')">Reassign</button></div></div>`; el.appendChild(row) }) }
+function renderWorkloadChart(){const chart=document.getElementById('chartArea'); chart.innerHTML=''; const maxTasks = Math.max(1,...state.nurses.map(n=>state.tasks.filter(t=>t.nurseId===n.id).length)); state.nurses.forEach(n=>{const count=state.tasks.filter(t=>t.nurseId===n.id).length; const h = 30 + (count/maxTasks)*120; const col=document.createElement('div'); col.className='col'; col.innerHTML=`<div style="height:${h}px;background:linear-gradient(180deg,var(--accent),var(--accent-2));border-radius:6px"></div><div style="font-size:12px;margin-top:6px">${n.name}<div style="font-size:11px;color:#6b7280">${count} task(s)</div></div>`; chart.appendChild(col) }) }
+function renderWorkloadRows(){const el=document.getElementById('workloadRows'); el.innerHTML=''; state.nurses.forEach(n=>{const count=state.tasks.filter(t=>t.nurseId===n.id).length; const row=document.createElement('div'); row.style.marginBottom='8px'; row.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;padding:8px;border-radius:8px;border:1px solid #f1f5f9"><div><strong>${n.name}</strong><div style="font-size:12px;color:#6b7280">${count} tasks</div></div><div><button class="btn" onclick="openAssignModal('${n.id}')">Assign</button> <button class="btn" onclick="openReassignPrompt('${n.id}')">Reassign</button></div></div>`; el.appendChild(row) }) }
+function renderTasksTable(){const tbody=document.querySelector('#tasksTable tbody'); tbody.innerHTML=''; const rows = state.tasks; rows.forEach(t=>{const nurse=state.nurses.find(n=>n.id===t.nurseId); const tr=document.createElement('tr'); tr.innerHTML=`<td>${t.title}</td><td>${nurse? nurse.name : '—'}</td><td>${t.priority}</td><td>${t.deadline||'—'}</td><td>${t.status}</td><td><button class="btn" onclick="openTaskDetail('${t.id}')">Open</button></td>`; tbody.appendChild(tr) }) }
+function renderLogs(){const el=document.getElementById('logList'); const full=document.getElementById('fullLog'); el.innerHTML=''; full.innerHTML=''; state.logs.slice(0,6).forEach(l=>{const d=document.createElement('div'); d.className='log-item'; d.textContent = `${(new Date(l.time)).toLocaleString()}: ${l.text}`; el.appendChild(d) }); state.logs.forEach(l=>{const d=document.createElement('div'); d.className='log-item'; d.textContent = `${(new Date(l.time)).toLocaleString()}: ${l.text}`; full.appendChild(d) }) }
+function populateAssignSelect(){const s=document.getElementById('assignTo'); s.innerHTML=''; state.nurses.forEach(n=>{const o=document.createElement('option'); o.value=n.id; o.textContent=n.name; s.appendChild(o)}) }
+function populateNurseSelect(){const s=document.getElementById('selectNurseForView'); s.innerHTML=''; state.nurses.forEach(n=>{const o=document.createElement('option'); o.value=n.id; o.textContent=n.name; s.appendChild(o)}); s.addEventListener('change', ()=>{document.getElementById('nurseWelcome').innerText='Welcome, '+ state.nurses.find(x=>x.id===s.value).name; renderNurseTasks()}) }
+function refreshUI(){renderNurseList(); renderWorkloadChart(); renderWorkloadRows(); renderTasksTable(); populateAssignSelect(); populateNurseSelect(); renderNurseTasks(); renderLogs() }
+
+// modal & actions
+const modalBack=document.getElementById('modalBack'); document.getElementById('btnAddTask').addEventListener('click', ()=> openAssignModal()); document.getElementById('cancelModal').addEventListener('click', closeModal); document.getElementById('btnLoadDemo').addEventListener('click', ()=>{initDemo(); saveState(); refreshUI(); logEvent('Demo data loaded.')})
+function openAssignModal(preselectNurseId){document.getElementById('modalTitle').innerText='Add Task'; document.getElementById('taskName').value=''; document.getElementById('deadline').value=''; document.getElementById('notes').value=''; if(preselectNurseId) setTimeout(()=>{document.getElementById('assignTo').value=preselectNurseId},50); modalBack.style.display='flex'}
+function closeModal(){modalBack.style.display='none'}
+
+document.getElementById('saveTask').addEventListener('click', ()=>{const title=document.getElementById('taskName').value.trim(); if(!title){alert('Please add a task name'); return} const nurseId=document.getElementById('assignTo').value; const pr=document.getElementById('priority').value; const dl=document.getElementById('deadline').value; const notes=document.getElementById('notes').value; const t={id:uid(),title, nurseId, priority:pr, deadline:dl, status:'pending', notes, date:todayKey()}; state.tasks.push(t); saveState(); closeModal(); refreshUI(); logEvent(`Task "${title}" assigned to ${state.nurses.find(n=>n.id===nurseId).name}.`) })
+
+function openTaskDetail(taskId){const t=state.tasks.find(x=>x.id===taskId); if(!t) return; const nurse=state.nurses.find(n=>n.id===t.nurseId); const action = prompt(`Task: ${t.title}\nAssigned to: ${nurse? nurse.name:'—'}\nPriority: ${t.priority}\nDeadline: ${t.deadline || '—'}\nStatus: ${t.status}\n\nType: complete / inprogress / reassign,<space>nurseId or cancel`);
+  if(!action) return; const parts = action.split(/\s*,?\s*/);
+  if(parts[0]==='complete'){ t.status='completed'; saveState(); refreshUI(); logEvent(`Task "${t.title}" marked completed by ${nurse? nurse.name:'unknown'}.`) }
+  else if(parts[0]==='inprogress'){ t.status='inprogress'; saveState(); refreshUI(); logEvent(`Task "${t.title}" marked in-progress by ${nurse? nurse.name:'unknown'}.`) }
+  else if(parts[0]==='reassign' && parts[1]){ const target=state.nurses.find(n=>n.id===parts[1]); if(target){ const prev=state.nurses.find(n=>n.id===t.nurseId); t.nurseId=target.id; saveState(); refreshUI(); logEvent(`Task "${t.title}" reassigned from ${prev.name} to ${target.name}.`) } else alert('Invalid nurse id') }
+}
+
+function openReassignPrompt(nurseId){ const tasks = state.tasks.filter(t=>t.nurseId===nurseId); const list = tasks.map((t,i)=>`${i+1}. ${t.title} [${t.status}] (id:${t.id})`).join('\n') || 'No tasks'; const msg = `Tasks for ${state.nurses.find(n=>n.id===nurseId).name}:\n\n${list}\n\nTo reassign: enter task id and target nurse id separated by comma (e.g. tid,nid)\nOr type "cancel" to close.`; const input=prompt(msg); if(!input) return; if(input.toLowerCase()==='cancel') return; const parts=input.split(',').map(s=>s.trim()); if(parts.length===2){ const [tid,nid]=parts; const t=state.tasks.find(x=>x.id===tid); const target=state.nurses.find(x=>x.id===nid); if(t && target){ const prev=state.nurses.find(x=>x.id===t.nurseId); t.nurseId=target.id; saveState(); refreshUI(); logEvent(`Task "${t.title}" reassigned from ${prev.name} to ${target.name}.`); alert('Reassigned') } else alert('Invalid ids') } else alert('Invalid input format') }
+
+// nurse view
+let currentTab='pending'; document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click', (e)=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active')); e.target.classList.add('active'); currentTab=e.target.dataset.tab; renderNurseTasks()})); document.getElementById('selectNurseForView').addEventListener('change', ()=>{document.getElementById('nurseWelcome').innerText='Welcome, '+ state.nurses.find(x=>x.id===document.getElementById('selectNurseForView').value).name; renderNurseTasks()})
+function renderNurseTasks(){const nurseId=document.getElementById('selectNurseForView').value || state.nurses[0].id; const list=document.getElementById('nurseTaskList'); list.innerHTML=''; const tasks=state.tasks.filter(t=>t.nurseId===nurseId && (currentTab==='pending'? t.status==='pending' : currentTab==='inprogress'? t.status==='inprogress' : t.status==='completed')); tasks.forEach(t=>{const div=document.createElement('div'); div.className='task-card'; div.innerHTML=`<div><div style="font-weight:600">${t.title}</div><div style="font-size:12px;color:#6b7280">${t.deadline || ''} • ${t.notes || ''}</div></div><div style="display:flex;gap:8px;align-items:center"><div class="tag ${t.priority==='urgent'?'urgent':'normal'}">${t.priority}</div><div><button class="btn" onclick="toggleTaskStatus('${t.id}')">${t.status==='completed'? 'Completed' : t.status==='inprogress'? 'Mark Done':'Start'}</button></div></div>`; list.appendChild(div) }) }
+function toggleTaskStatus(taskId){const t=state.tasks.find(x=>x.id===taskId); if(!t) return; if(t.status==='pending'){ t.status='inprogress'; logEvent(`Task "${t.title}" started by ${state.nurses.find(n=>n.id===t.nurseId).name}.`) } else if(t.status==='inprogress'){ t.status='completed'; logEvent(`Task "${t.title}" completed by ${state.nurses.find(n=>n.id===t.nurseId).name}.`) } else { t.status='pending'; logEvent(`Task "${t.title}" moved to pending.`) } saveState(); renderNurseTasks(); refreshUI() }
+
+// export
+function exportCSV(){ const rows=[['Task','Assigned To','Priority','Deadline','Status','Notes','Date']]; state.tasks.forEach(t=>{ const nurse=state.nurses.find(n=>n.id===t.nurseId); rows.push([t.title, nurse? nurse.name:'', t.priority, t.deadline||'', t.status, (t.notes||''), (t.date||'')]) }); const csv = rows.map(r=>r.map(cell=>`"${(''+cell).replace(/"/g,'""') }"`).join(',')).join('\n'); const blob = new Blob([csv], {type: 'text/csv;charset=utf-8;'}); const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download = `ward_tasks_${todayKey()}.csv`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url); logEvent('Exported tasks as CSV.') }
+function exportPDF(){ const w = window.open('', '_blank'); const html = `\n    <html><head><title>Ward Tasks Report</title><style>body{font-family:Arial;padding:20px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ddd;padding:8px;text-align:left}th{background:#f7fafc}</style></head><body>\n    <h2>Ward Tasks Report — ${todayKey()}</h2>\n    <table><thead><tr><th>Task</th><th>Assigned To</th><th>Priority</th><th>Deadline</th><th>Status</th></tr></thead><tbody>${state.tasks.map(t=>`<tr><td>${t.title}</td><td>${(state.nurses.find(n=>n.id===t.nurseId)||{}).name||''}</td><td>${t.priority}</td><td>${t.deadline||''}</td><td>${t.status}</td></tr>`).join('')}</tbody></table>\n    <p>Generated: ${new Date().toLocaleString()}</p>\n    </body></html>`; w.document.write(html); w.document.close(); w.focus(); setTimeout(()=>{ w.print(); },500); logEvent('Exported tasks as PDF (print).') }
+
+// UI switching
+const sv=document.getElementById('btnSupervisor'), nv=document.getElementById('btnNurse'); sv.addEventListener('click', ()=>{document.getElementById('supervisorArea').style.display='block'; document.getElementById('nurseArea').style.display='none'; document.getElementById('historyArea').style.display='none'}); nv.addEventListener('click', ()=>{document.getElementById('supervisorArea').style.display='none'; document.getElementById('nurseArea').style.display='block'; document.getElementById('historyArea').style.display='none'; if(!document.getElementById('selectNurseForView').value) populateNurseSelect(); document.getElementById('nurseWelcome').innerText = 'Welcome, '+(state.nurses[0] && state.nurses[0].name || 'Nurse'); renderNurseTasks()});
+
+document.getElementById('btnExportCSV').addEventListener('click', exportCSV); document.getElementById('btnExportPDF').addEventListener('click', exportPDF); document.getElementById('btnShowHistory').addEventListener('click', ()=>{document.getElementById('supervisorArea').style.display='none'; document.getElementById('nurseArea').style.display='none'; document.getElementById('historyArea').style.display='block'})
+
+// init
+loadState(); refreshUI();
+</script>
+</body>
+</html>
